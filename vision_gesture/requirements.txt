@@ -1,0 +1,7 @@
+opencv-python<5
+opencv-contrib-python<5
+ultralytics>=8.4.0
+mediapipe
+numpy
+scikit-learn
+joblib
