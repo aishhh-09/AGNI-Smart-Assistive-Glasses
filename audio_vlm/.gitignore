@@ -1,0 +1,6 @@
+audio/test_recordings/
+vlm/test_images/
+.env
+__pycache__/
+*.pyc
+audio_vlm/.env.example
