@@ -1,0 +1,132 @@
+"""AGNI output manager: decides what the user hears and feels.
+
+Speech goes into a priority queue and is spoken one message at a time, most
+urgent first. Messages that share a "topic" replace each other while they
+wait, so the user never hears an out-of-date instruction. Vibration is sent
+straight away, so a long sentence never delays a vibration alert.
+"""
+import itertools
+import queue
+import threading
+import time
+
+import config
+
+# On/off times in milliseconds, starting with "on". Starting guesses: tune
+# them on the real motors later.
+VIBRATION_PATTERNS_MS = {
+    "high": [200, 100, 200, 100, 200],
+    "medium": [400],
+    "low": [100],
+}
+
+
+class VibrationSimulator:
+    """Stands in for the motors for now. It only prints and remembers commands."""
+
+    def __init__(self):
+        self.history = []
+
+    def send(self, command):
+        self.history.append(command)
+        motors = [name for name in ("left", "right") if command[name]]
+        print(f"VIBRATION: {' + '.join(motors)} motor(s), "
+              f"pattern {command['pattern_ms']} ms, {command['reason']}")
+
+
+class OutputManager:
+    def __init__(self, speaker, vibrator=None, language=config.LANGUAGE):
+        self.speaker = speaker      # needs .speak(text, language=...) -> dict
+        self.vibrator = vibrator or VibrationSimulator()
+        self.language = language
+        self._queue = queue.PriorityQueue()
+        self._counter = itertools.count()   # first in, first out within a priority
+        self._pending = {}      # message number -> (topic, text), still waiting
+        self._latest = {}       # topic -> number of the newest message on it
+        self._last_said = {}    # text -> when it last started being spoken
+        self._lock = threading.Lock()
+        self._worker = threading.Thread(target=self._speak_loop, daemon=True)
+        self._worker.start()
+
+    def say(self, text, priority, repeat_seconds=0, language=None, topic=None):
+        """Queue a message for speech. Returns False if it was skipped.
+
+        repeat_seconds: skip the message if it was spoken this recently
+        topic: a newer message with the same topic replaces an older one
+               that is still waiting
+        """
+        if not isinstance(text, str) or not text.strip():
+            print("OUTPUT: ignored an empty or invalid message.")
+            return False
+        text = text.strip()
+        now = time.monotonic()
+        with self._lock:
+            if any(waiting == text for _, waiting in self._pending.values()):
+                return False        # this exact message is already waiting
+            last = self._last_said.get(text)
+            if last is not None and now - last < repeat_seconds:
+                return False
+            number = next(self._counter)
+            if topic is not None:
+                old = self._latest.get(topic)
+                if old is not None:
+                    self._pending.pop(old, None)    # the old one is now out of date
+                self._latest[topic] = number
+            self._pending[number] = (topic, text)
+        self._queue.put((priority, number, text, language or self.language))
+        return True
+
+    def _speak_loop(self):
+        while True:
+            _, number, text, language = self._queue.get()
+            if text is None:        # the stop signal
+                break
+            with self._lock:
+                if self._pending.pop(number, None) is None:
+                    continue        # replaced by a newer message: out of date
+                self._last_said[text] = time.monotonic()
+            try:
+                result = self.speaker.speak(text, language=language)
+            except Exception as error:
+                print(f"OUTPUT ERROR: speech failed ({error}). Carrying on.")
+                continue
+            if not isinstance(result, dict) or not result.get("ok"):
+                reason = result.get("error") if isinstance(result, dict) else "invalid result"
+                print(f"OUTPUT WARNING: could not speak '{text}': {reason}")
+            elif result.get("voice_found") is False:
+                print(f"OUTPUT WARNING: no '{language}' voice is installed, "
+                      "so this may not sound right.")
+
+    def vibrate_for_sound(self, event):
+        """Turn a sound event from Student 2 into a vibration command and send it.
+
+        Returns the command, or None if nothing should vibrate.
+        """
+        if not isinstance(event, dict):
+            print("OUTPUT: ignored an invalid sound event.")
+            return None
+        if not event.get("sound_detected"):
+            return None
+        priority = event.get("priority")
+        if priority not in config.VIBRATE_PRIORITIES or priority not in VIBRATION_PATTERNS_MS:
+            return None
+
+        direction = event.get("direction")
+        command = {
+            # "left" shakes only the left motor, "right" only the right one.
+            # Front/back, unknown or anything unexpected shakes both.
+            "left": direction != "right",
+            "right": direction != "left",
+            "pattern_ms": VIBRATION_PATTERNS_MS[priority],
+            "reason": f"{event.get('sound_type')} ({priority}) from {direction}",
+        }
+        try:
+            self.vibrator.send(command)
+        except Exception as error:
+            print(f"OUTPUT ERROR: vibration failed ({error}). Carrying on.")
+        return command
+
+    def stop(self):
+        """Stop the speech worker. A sentence already being spoken finishes first."""
+        self._queue.put((-1, next(self._counter), None, None))
+        self._worker.join(timeout=10)

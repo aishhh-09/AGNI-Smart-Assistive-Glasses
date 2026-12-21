@@ -1,0 +1,216 @@
+"""Offline system tests: fake camera, microphone and models. Nothing is spoken.
+
+Run:  python tests\\test_system_offline.py
+Covers: the "Hey AGNI" question flow, internet/VLM failure, camera failure,
+microphone failure, sign recording, several events at once, and the
+controller starting with parts missing. Each check prints PASS or FAIL.
+"""
+import sys
+import threading
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "integration"))
+
+import config
+import main as controller_module
+from module_manager import AssistantWorker, SignWorker
+from output_manager import OutputManager
+
+results = []
+
+
+def check(name, condition, detail=""):
+    results.append(bool(condition))
+    print(f"{'PASS' if condition else 'FAIL'}  {name}" + (f"   [{detail}]" if detail else ""))
+
+
+class FakeCamera:
+    def __init__(self, working=True):
+        self.working = working
+        self.failed = not working
+        self.number = 0
+
+    def get_frame(self, max_age=1.0):
+        return "FRAME" if self.working else None
+
+    def get_latest(self, max_age=1.0):
+        if not self.working:
+            return None, None
+        self.number += 1
+        time.sleep(0.01)
+        return self.number, "FRAME"
+
+
+class FakeDetector:
+    def wait_for_wake_word(self, timeout=None):
+        time.sleep(0.05)
+        return None
+
+
+class FakeRecognizer:
+    def __init__(self, text="What is in front of me?"):
+        self.text, self.language = text, None
+
+    def transcribe(self, audio, language=None):
+        self.language = language
+        return {"text": self.text, "language": language, "language_probability": 1.0}
+
+
+class FakeVLM:
+    def __init__(self, ok=True):
+        self.ok, self.frame, self.question = ok, None, None
+
+    def describe_scene(self, image, question, language="en"):
+        self.frame, self.question = image, question
+        if self.ok:
+            return {"ok": True, "description": "A table is ahead.", "language": language,
+                    "model": "fake", "latency_sec": 0.1, "error": None}
+        return {"ok": False, "description": None, "language": language,
+                "model": "fake", "latency_sec": 0.1, "error": "no internet"}
+
+
+def assistant(camera=None, audio="AUDIO", recognizer=None, vlm=None, language="en"):
+    said, problems = [], []
+
+    def record_question():
+        if isinstance(audio, Exception):
+            raise audio
+        return audio
+
+    parts = {"detector": FakeDetector(), "recognizer": recognizer or FakeRecognizer(),
+             "vlm": vlm or FakeVLM(), "record_question": record_question}
+    worker = AssistantWorker(camera or FakeCamera(), said.append, language,
+                             problems.append, parts=parts)
+    worker.handle_question()
+    return worker, said, problems
+
+
+print("--- Function B: Hey AGNI -> question -> frame -> VLM -> speech ---")
+vlm = FakeVLM()
+recognizer = FakeRecognizer()
+worker, said, problems = assistant(vlm=vlm, recognizer=recognizer)
+check("B1 the description is spoken", said == ["One moment.", "A table is ahead."], said)
+check("B2 the camera frame and the question reach the VLM",
+      vlm.frame == "FRAME" and vlm.question == "What is in front of me?")
+
+worker, said, problems = assistant(language="hi", recognizer=(r := FakeRecognizer("मेरे सामने क्या है?")))
+check("B3 Hindi: Whisper is told 'hi'", r.language == "hi", r.language)
+worker, said, problems = assistant(language="hinglish", recognizer=(r := FakeRecognizer()))
+check("B4 Hinglish: Whisper is told 'hi'", r.language == "hi", r.language)
+
+worker, said, problems = assistant(vlm=FakeVLM(ok=False))
+check("B5 internet/VLM failure: a clear spoken message",
+      any("internet" in text for text in said), said)
+worker, said, problems = assistant(camera=FakeCamera(working=False))
+check("B6 camera failure: the user is told", any("camera" in text for text in said), said)
+worker, said, problems = assistant(audio=RuntimeError("no microphone"))
+check("B7 microphone failure is reported, not a crash", len(problems) == 1, problems)
+worker, said, problems = assistant(audio=None)
+check("B8 nobody spoke", said == ["I did not hear a question."], said)
+worker, said, problems = assistant(recognizer=FakeRecognizer("   "))
+check("B9 empty transcript", said == ["I could not understand the question."], said)
+
+print("\n--- Function C: sign recording by keypress ---")
+paused_during = []
+
+
+class FakeGestureWorker:
+    paused = threading.Event()
+
+
+gesture = FakeGestureWorker()
+outputs, said = [], []
+
+
+def fake_detect(detector, frame, timestamp):
+    paused_during.append(gesture.paused.is_set())
+    return [{"x": 1}]
+
+
+sign_parts = {"detector": None, "detect_hands": fake_detect, "model": "M",
+              "predict_sign": lambda model, sequence: {
+                  "gesture_detected": True, "gesture_name": "Hello",
+                  "translated_text": "Hello", "confidence": 0.9, "frames": len(sequence)}}
+signer = SignWorker(FakeCamera(), outputs.append, said.append, print,
+                    gesture_worker=gesture, ready_seconds=0.1, record_seconds=0.3,
+                    parts=sign_parts)
+check("C1 a recording starts", signer.request())
+check("C2 a second request while recording is refused", not signer.request())
+time.sleep(1.0)
+check("C3 the sign text is passed on", len(outputs) == 1 and outputs[0]["translated_text"] == "Hello", outputs)
+check("C4 frames were recorded", outputs and outputs[0]["frames"] > 3)
+check("C5 gestures were paused during recording and resumed after",
+      all(paused_during) and not gesture.paused.is_set())
+
+outputs, said = [], []
+sign_parts["predict_sign"] = lambda model, sequence: {
+    "gesture_detected": False, "gesture_name": None, "translated_text": "", "confidence": 0.1}
+signer = SignWorker(FakeCamera(), outputs.append, said.append, print,
+                    ready_seconds=0.05, record_seconds=0.2, parts=sign_parts)
+signer.request()
+time.sleep(0.8)
+check("C6 an unrecognised sign says so", said == ["I am not sure what sign that was."] and not outputs, said)
+
+print("\n--- Function E / scenario 11: many events at once ---")
+spoken = []
+
+
+class RecordingSpeaker:
+    def speak(self, text, language="en", rate=0):
+        spoken.append(text)
+        time.sleep(0.3)
+        return {"ok": True, "voice": "fake", "voice_found": True, "error": None}
+
+
+manager = OutputManager(RecordingSpeaker())
+manager.say("Scene description that is long.", config.PRIORITY_DESCRIPTION, topic="description")
+time.sleep(0.1)
+manager.say("I need help", config.PRIORITY_GESTURE, topic="gesture")
+manager.say("Obstacle ahead. Move slightly left.", config.PRIORITY_OBSTACLE, topic="navigation")
+horn = {"sound_detected": True, "sound_type": "vehicle_horn", "direction": "left",
+        "confidence": 0.9, "priority": "high"}
+command = manager.vibrate_for_sound(horn)
+time.sleep(1.2)
+manager.stop()
+check("E1 vibration is immediate (not queued behind speech)", command and command["left"] and not command["right"])
+check("E2 order: started sentence, then obstacle, then gesture",
+      spoken == ["Scene description that is long.", "Obstacle ahead. Move slightly left.",
+                 "I need help"], spoken)
+
+print("\n--- Ignored objects (people are not obstacles) ---")
+from module_manager import drop_ignored
+seen = [{"name": "person", "bbox": [0, 0, 5, 5]}, {"name": "chair", "bbox": [1, 1, 6, 6]}]
+check("G1 a person is removed, a chair stays",
+      [item["name"] for item in drop_ignored(seen)] == ["chair"])
+check("G2 an empty ignore list keeps everything", len(drop_ignored(seen, ())) == 2)
+
+print("\n--- Controller: startup, missing parts, safe shutdown ---")
+
+
+class SilentSpeaker:
+    def __init__(self):
+        self.said = []
+
+    def speak(self, text, language="en", rate=0):
+        self.said.append(text)
+        return {"ok": True, "voice": "fake", "voice_found": True, "error": None}
+
+
+speaker = SilentSpeaker()
+controller = controller_module.Controller({"visual", "hearing", "speech"}, "en", speaker)
+started = controller.start()      # on a machine without the libraries, parts fail
+time.sleep(0.3)
+controller.stop()
+print(f"       started: {controller.started}   not available: {controller.failed}")
+check("F1 the controller never crashes when parts are missing or fail",
+      set(controller.started) | set(controller.failed) >= {"camera", "sounds"})
+check("F2 the user is told what is not available",
+      not controller.failed or any("not available" in text or "ready" in text
+                                   for text in speaker.said), speaker.said)
+check("F3 modes can be chosen",
+      controller_module.chosen_modes("visual,hearing") == {"visual", "hearing"})
+
+print(f"\n{sum(results)} of {len(results)} checks passed.")
+sys.exit(0 if all(results) else 1)

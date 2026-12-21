@@ -1,0 +1,13 @@
+# Python environment and caches
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Downloaded model and test recordings
+yolo26n.pt
+audio_vlm/audio/test_recordings/
+vision_gesture/gesture/isl_features.npz
+
+# Secrets: never commit keys
+.env

@@ -1,0 +1,6 @@
+# AGNI combined requirements (Python 3.11, Windows).
+# These are exactly the two students' files, unchanged. They were installed
+# together and all imports worked (see docs). Nothing was upgraded.
+# The versions that actually worked are saved in requirements-lock.txt.
+-r ../vision_gesture/requirements.txt
+-r ../audio_vlm/requirements.txt
