@@ -45,6 +45,7 @@ class OutputManager:
         self._latest = {}       # topic -> number of the newest message on it
         self._last_said = {}    # text -> when it last started being spoken
         self._speaking = False
+        self._quiet = False     # True while AGNI is listening to a question
         self._lock = threading.Lock()
         self._worker = threading.Thread(target=self._speak_loop, daemon=True)
         self._worker.start()
@@ -62,7 +63,9 @@ class OutputManager:
         text = text.strip()
         now = time.monotonic()
         with self._lock:
-            if any(waiting == text for _, waiting in self._pending.values()):
+            if self._quiet and priority in config.QUIET_PRIORITIES:
+                return False         # AGNI is listening: do not talk over the question
+            if any(waiting == text for _, waiting, _ in self._pending.values()):
                 return False        # this exact message is already waiting
             last = self._last_said.get(text)
             if last is not None and now - last < repeat_seconds:
@@ -73,7 +76,7 @@ class OutputManager:
                 if old is not None:
                     self._pending.pop(old, None)    # the old one is now out of date
                 self._latest[topic] = number
-            self._pending[number] = (topic, text)
+            self._pending[number] = (topic, text, priority)
         self._queue.put((priority, number, text, language or self.language))
         return True
 
@@ -130,6 +133,27 @@ class OutputManager:
         except Exception as error:
             print(f"OUTPUT ERROR: vibration failed ({error}). Carrying on.")
         return command
+
+    def set_quiet(self, on):
+        """While quiet, gesture and routine messages are not spoken, so AGNI's own
+        voice does not end up inside the recorded question. Obstacle, sound and
+        description messages are never held back."""
+        with self._lock:
+            self._quiet = bool(on)
+            if on:
+                for number, (_, _, priority) in list(self._pending.items()):
+                    if priority in config.QUIET_PRIORITIES:
+                        del self._pending[number]
+
+    def wait_until_silent(self, timeout=None):
+        """Wait for the sentence being spoken now to finish. True if AGNI is silent."""
+        end = time.monotonic() + (config.WAIT_SILENCE_SECONDS if timeout is None else timeout)
+        while time.monotonic() < end:
+            with self._lock:
+                if not self._speaking:
+                    return True
+            time.sleep(0.05)
+        return False
 
     def drain(self, timeout=15):
         """Wait until everything queued has been spoken (or the timeout passes).

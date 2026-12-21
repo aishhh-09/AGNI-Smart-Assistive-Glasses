@@ -73,3 +73,8 @@ if __name__ == "__main__":
     for name, value in sorted(globals().items()):
         if name.isupper():
             print(f"{name} = {value}")
+
+# While AGNI listens to a question, these kinds of messages are held back so its own
+# voice is not recorded as part of the question. Obstacle alerts are never held back.
+QUIET_PRIORITIES = (PRIORITY_GESTURE, PRIORITY_ROUTINE)
+WAIT_SILENCE_SECONDS = 4       # how long to wait for a sentence to finish before listening

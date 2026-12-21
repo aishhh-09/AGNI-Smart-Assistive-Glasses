@@ -502,8 +502,9 @@ class AssistantWorker:
     MAX_WAKE_FAILURES = 3
 
     def __init__(self, camera, say, language=config.LANGUAGE, on_problem=print,
-                 parts=None):
+                 parts=None, on_listening=None):
         self.camera = camera
+        self.on_listening = on_listening or (lambda on: None)   # True/False around recording
         self.say = say
         self.language = language
         self.on_problem = on_problem
@@ -573,12 +574,18 @@ class AssistantWorker:
         """Everything after the wake word. Safe to call directly in tests."""
         parts = self._parts
         print("ASSISTANT: wake word heard.")
-        beep()
         try:
+            self.on_listening(True)     # hold back gesture speech, let a sentence finish
+            beep()
             audio = parts["record_question"]()
         except Exception as error:
             self.on_problem(f"The microphone failed while recording your question: {error}")
             return
+        finally:
+            try:
+                self.on_listening(False)
+            except Exception:
+                pass
         if audio is None:
             self.say("I did not hear a question.")
             return

@@ -112,3 +112,13 @@ python tests\check_vision.py                 camera, YOLO, hand detection
 python tests\check_sound.py 1 1              sound listener, device 1, one channel
 python tests\check_mic_sharing.py            wake word and sound listener together
 ```
+
+## Own-voice check (full_run_log4.txt)
+
+Finding: during the first question, AGNI's own speech ("Hello" from a gesture, "Obstacle ahead" from navigation) was recorded as part of the question. The question was transcribed as 'Hello. Obstacle ahead.' instead of what the user said.
+
+Fix (integration only, no student module changed): while a question is being recorded, gesture and routine speech is held back, and a sentence already being spoken finishes before the beep. Obstacle alerts are never held back. Offline checks K1-K5 cover this (33 of 33 pass).
+
+Not concluded: the two `dog_bark` vibrations in that run happened while AGNI was saying "Hello" and while the user was talking, so they cannot be blamed on AGNI's voice or on the user. To be measured with a repeat run, noting what was happening at each sound line.
+
+Wake word: 2 wake-word detections, both followed by a question, no extra detections.

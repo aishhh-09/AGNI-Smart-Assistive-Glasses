@@ -102,6 +102,12 @@ class Controller:
             print(f"{time.strftime('%H:%M:%S')} GESTURE: {output.get('gesture_name')} "
                   f"-> '{output['translated_text']}'")
 
+    def on_listening(self, listening):
+        # While a question is being recorded, AGNI must not speak gestures over it.
+        self.manager.set_quiet(listening)
+        if listening:
+            self.manager.wait_until_silent()
+
     def say_description(self, text):
         return self.manager.say(text, config.PRIORITY_DESCRIPTION, topic="description")
 
@@ -138,7 +144,8 @@ class Controller:
                          NavigationWorker(self.camera, self.on_navigation, self.problem))
             self._launch("hey agni",
                          AssistantWorker(self.camera, self.say_description,
-                                         self.language, self.problem))
+                                         self.language, self.problem,
+                                         on_listening=self.on_listening))
         if hearing:
             self._launch("sounds", AudioWorker(self.on_sound, self.problem))
         if speech and self.camera:

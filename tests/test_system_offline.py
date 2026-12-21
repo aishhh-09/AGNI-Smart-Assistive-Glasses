@@ -310,5 +310,44 @@ check("F2 the user is told what is not available",
 check("F3 modes can be chosen",
       controller_module.chosen_modes("visual,hearing") == {"visual", "hearing"})
 
+print("\n--- Own voice: nothing is spoken over a recorded question ---")
+spoken = []
+
+
+class OwnVoiceSpeaker:
+    def speak(self, text, language="en", rate=0):
+        spoken.append(text)
+        time.sleep(0.3)
+        return {"ok": True, "voice": "fake", "voice_found": True, "error": None}
+
+
+manager = OutputManager(OwnVoiceSpeaker())
+manager.say("Hello", config.PRIORITY_GESTURE, topic="gesture")
+time.sleep(0.1)                                   # "Hello" is being spoken now
+manager.say("Waiting gesture", config.PRIORITY_GESTURE, topic="gesture2")
+manager.set_quiet(True)
+silent = manager.wait_until_silent(2)
+blocked = manager.say("Hello again", config.PRIORITY_GESTURE, topic="gesture")
+urgent = manager.say("Obstacle ahead.", config.PRIORITY_OBSTACLE, topic="navigation")
+time.sleep(0.6)
+manager.set_quiet(False)
+back = manager.say("Hello after", config.PRIORITY_GESTURE, topic="gesture")
+time.sleep(0.6)
+manager.stop()
+check("K1 a sentence in progress finishes before listening", silent)
+check("K2 gestures are held while listening, waiting ones dropped",
+      not blocked and "Waiting gesture" not in spoken and "Hello again" not in spoken, spoken)
+check("K3 obstacle alerts are still spoken while listening", urgent and "Obstacle ahead." in spoken, spoken)
+check("K4 gestures speak again after the question", back and "Hello after" in spoken, spoken)
+
+calls = []
+worker = AssistantWorker(FakeCamera(), lambda text: None, "en", lambda m: None,
+                         parts={"record_question": lambda: calls.append("record") or b"x",
+                                "recognizer": type("R", (), {"transcribe": lambda self, a, language=None: {"text": ""}})(),
+                                "vlm": None, "detector": None},
+                         on_listening=lambda on: calls.append(on))
+worker.handle_question()
+check("K5 assistant switches listening on, records, then off", calls == [True, "record", False], calls)
+
 print(f"\n{sum(results)} of {len(results)} checks passed.")
 sys.exit(0 if all(results) else 1)
