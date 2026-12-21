@@ -1,0 +1,21 @@
+﻿AGNI starting. Modes: hearing, speech, visual. Language: en.
+NAVIGATION: loading YOLO (the first run downloads it)...
+Loading Whisper 'small' (first time downloads the model)...
+Speech model ready.
+SOUNDS: loading the sound model (the first run downloads it)...
+
+Running: camera, navigation, hey agni, sounds, gestures, signs
+Keys: 's' = record a sign, 'q' = quit, Ctrl+C = quit.
+11:37:35 SOUND: human_speech from unknown (low)
+ASSISTANT: wake word heard.
+11:37:39 SOUND ignored: doorbell right after AGNI's own beep
+>>> LISTENING - ask your question <<<
+ASSISTANT: question: 'I am feeling hungry. Can I eat food nearby?'
+ASSISTANT: answer (2.69 s): I cannot determine whether you can eat food from this photo. The image shows a person in a room with a tiled ceiling, windows, and ceiling fans ahead and to the left.
+11:38:03 GESTURE: STOP -> 'Stop'
+11:38:05 SOUND: human_speech from unknown (low)
+11:38:08 GESTURE: STOP -> 'Stop'
+11:38:10 GESTURE: YES -> 'Yes'
+11:38:11 GESTURE: STOP -> 'Stop'
+11:38:13 GESTURE: HELLO -> 'Hello'
+AGNI stopped.

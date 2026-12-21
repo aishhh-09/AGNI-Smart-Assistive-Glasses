@@ -44,6 +44,7 @@ class OutputManager:
         self._pending = {}      # message number -> (topic, text), still waiting
         self._latest = {}       # topic -> number of the newest message on it
         self._last_said = {}    # text -> when it last started being spoken
+        self._speaking = False
         self._lock = threading.Lock()
         self._worker = threading.Thread(target=self._speak_loop, daemon=True)
         self._worker.start()
@@ -85,11 +86,15 @@ class OutputManager:
                 if self._pending.pop(number, None) is None:
                     continue        # replaced by a newer message: out of date
                 self._last_said[text] = time.monotonic()
+                self._speaking = True
             try:
                 result = self.speaker.speak(text, language=language)
             except Exception as error:
                 print(f"OUTPUT ERROR: speech failed ({error}). Carrying on.")
                 continue
+            finally:
+                with self._lock:
+                    self._speaking = False
             if not isinstance(result, dict) or not result.get("ok"):
                 reason = result.get("error") if isinstance(result, dict) else "invalid result"
                 print(f"OUTPUT WARNING: could not speak '{text}': {reason}")
@@ -126,7 +131,23 @@ class OutputManager:
             print(f"OUTPUT ERROR: vibration failed ({error}). Carrying on.")
         return command
 
+    def drain(self, timeout=15):
+        """Wait until everything queued has been spoken (or the timeout passes).
+
+        stop() skips waiting messages, so call this first when the last messages
+        matter, for example "AGNI could not start".
+        """
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            with self._lock:
+                if not self._pending and not self._speaking:
+                    return True
+            time.sleep(0.05)
+        return False
+
     def stop(self):
-        """Stop the speech worker. A sentence already being spoken finishes first."""
+        """Stop the speech worker. A sentence already being spoken finishes first.
+
+        Messages still waiting are dropped (use drain() first to keep them)."""
         self._queue.put((-1, next(self._counter), None, None))
         self._worker.join(timeout=10)

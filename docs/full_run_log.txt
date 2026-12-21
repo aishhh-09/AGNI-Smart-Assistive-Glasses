@@ -1,0 +1,58 @@
+﻿AGNI starting. Modes: hearing, speech, visual. Language: en.
+NAVIGATION: loading YOLO (the first run downloads it)...
+Loading Whisper 'small' (first time downloads the model)...
+Speech model ready.
+SOUNDS: loading the sound model (the first run downloads it)...
+
+Running: camera, navigation, hey agni, sounds, gestures, signs
+Keys: 's' = record a sign, 'q' = quit, Ctrl+C = quit.
+11:28:11 SOUND: human_speech from unknown (low)
+ASSISTANT: wake word heard.
+11:28:17 SOUND: alarm from unknown (high)
+VIBRATION: left + right motor(s), pattern [200, 100, 200, 100, 200] ms, alarm (high) from unknown
+>>> LISTENING - ask your question <<<
+ASSISTANT: question: 'Am I in trouble?'
+ASSISTANT: answer (4.7 s): I cannot judge whether you are in trouble from this photo. A person wearing glasses is seated ahead of you, and ceiling fans and desks are visible in the room.
+11:28:41 SOUND: human_speech from unknown (low)
+SIGN: get ready...
+11:28:56 SOUND: alarm from unknown (high)
+VIBRATION: left + right motor(s), pattern [200, 100, 200, 100, 200] ms, alarm (high) from unknown
+SIGN: RECORDING - sign now
+SIGN: recording finished, working it out...
+11:29:03 GESTURE: How are you -> 'How are you'
+11:29:04 SOUND: alarm from unknown (high)
+VIBRATION: left + right motor(s), pattern [200, 100, 200, 100, 200] ms, alarm (high) from unknown
+SIGN: get ready...
+11:29:12 SOUND: human_speech from unknown (low)
+SIGN: RECORDING - sign now
+11:29:13 SOUND: alarm from unknown (high)
+VIBRATION: left + right motor(s), pattern [200, 100, 200, 100, 200] ms, alarm (high) from unknown
+SIGN: recording finished, working it out...
+11:29:19 SOUND: alarm from unknown (high)
+VIBRATION: left + right motor(s), pattern [200, 100, 200, 100, 200] ms, alarm (high) from unknown
+SIGN: get ready...
+11:29:28 SOUND: alarm from unknown (high)
+VIBRATION: left + right motor(s), pattern [200, 100, 200, 100, 200] ms, alarm (high) from unknown
+11:29:28 SOUND: doorbell from unknown (medium)
+VIBRATION: left + right motor(s), pattern [400] ms, doorbell (medium) from unknown
+SIGN: RECORDING - sign now
+SIGN: recording finished, working it out...
+11:29:39 GESTURE: YES -> 'Yes'
+11:29:42 SOUND: human_speech from unknown (low)
+11:29:42 GESTURE: NO -> 'No'
+11:29:44 GESTURE: HELP -> 'I need help'
+11:29:45 GESTURE: HELLO -> 'Hello'
+11:29:51 GESTURE: STOP -> 'Stop'
+11:29:53 NAVIGATION: Obstacle ahead. Move slightly left.
+11:29:54 NAVIGATION: None
+11:29:57 NAVIGATION: Obstacle ahead. Move slightly left.
+11:29:59 NAVIGATION: Obstacle ahead. Move slightly right.
+11:30:05 NAVIGATION: Obstacle ahead. Move slightly left.
+11:30:10 NAVIGATION: None
+11:30:12 SOUND: human_speech from unknown (low)
+11:30:15 NAVIGATION: Obstacle ahead. Move slightly right.
+11:30:18 NAVIGATION: Obstacle on both sides. Please stop.
+11:30:18 NAVIGATION: None
+11:30:42 SOUND: human_speech from unknown (low)
+11:31:12 SOUND: human_speech from unknown (low)
+AGNI stopped.

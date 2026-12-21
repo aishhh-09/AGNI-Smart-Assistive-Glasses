@@ -52,6 +52,11 @@ NAVIGATION_MIN_SHARE = 0.5          # share of those results that must show an o
 # Which sound priorities make the motors vibrate (low = ordinary speech)
 VIBRATE_PRIORITIES = ("high", "medium")
 
+# AGNI's own beeps are heard by the microphone and were detected as "alarm" and
+# "doorbell". Sound events of these types are ignored for a short time after a beep.
+BEEP_MUTE_TYPES = ("alarm", "doorbell")
+BEEP_MUTE_SECONDS = 3.0
+
 # --- "Hey AGNI" question and answer ---
 WAKE_THRESHOLD = 0.5            # Student 2's default
 WAKE_LISTEN_SECONDS = 30        # each listening round (see docs: 1 s blind spot per round)

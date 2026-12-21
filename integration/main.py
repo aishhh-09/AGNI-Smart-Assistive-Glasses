@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config
 from module_manager import (AssistantWorker, AudioWorker, CameraReader,
                             GestureWorker, NavigationSmoother, NavigationWorker,
-                            SignWorker)
+                            SignWorker, seconds_since_beep)
 from output_manager import OutputManager
 
 
@@ -75,7 +75,7 @@ class Controller:
     def on_navigation(self, output):
         message = self.smoother.update(output)
         if message != self._last_navigation:
-            print(f"{time.strftime('%H:%M:%S')} NAVIGATION: {message}")
+            print(f"{time.strftime('%H:%M:%S')} NAVIGATION: {message or 'no obstacle'}")
             self._last_navigation = message
         if message:
             self.manager.say(message, config.PRIORITY_OBSTACLE,
@@ -83,6 +83,12 @@ class Controller:
                              topic="navigation")
 
     def on_sound(self, event):
+        if (isinstance(event, dict)
+                and event.get("sound_type") in config.BEEP_MUTE_TYPES
+                and seconds_since_beep() < config.BEEP_MUTE_SECONDS):
+            print(f"{time.strftime('%H:%M:%S')} SOUND ignored: {event.get('sound_type')} "
+                  "right after AGNI's own beep")
+            return
         if isinstance(event, dict) and event.get("sound_detected"):
             print(f"{time.strftime('%H:%M:%S')} SOUND: {event.get('sound_type')} "
                   f"from {event.get('direction')} ({event.get('priority')})")
@@ -226,6 +232,7 @@ def main():
             controller.run()
         else:
             print("Nothing could be started. See the messages above.")
+            controller.manager.drain()      # let the user hear why before closing
     except KeyboardInterrupt:
         print("\nStopping...")
     finally:

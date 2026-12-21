@@ -4,39 +4,70 @@ One Windows laptop, Python 3.11.9, one tester (Student 3), small samples. **No a
 measured.** Numbers below are what was observed, not performance claims.
 
 Status words: **Observed** = seen on the laptop with the real parts. **Offline only** = tested
-with fake camera, microphone or models (`tests/test_system_offline.py`, 22 checks. All passed when run in a Linux
-test environment. Re-run on the laptop and record the result here). **Not run** = still to do.
+with fake camera, microphone or models (`tests/test_system_offline.py`, 27 checks). On the laptop the
+first version scored 25 of 26: check C6 failed because the test waited too briefly for Windows
+beeps to finish (a test timing error, not a code error). The test was fixed, and 27 of 27 passed in a
+Linux test environment. Re-run on the laptop and record the result here. **Not run** = still to do.
 
 ## The 14 required scenarios
 
 | # | Scenario | Status | Evidence |
 |---|---|---|---|
-| 1 | Obstacle in centre | Observed | Live navigation test: "Obstacle ahead. Move slightly ..." spoken |
-| 2 | Alternative direction suggested | Observed | Messages "Move slightly left" and "Move slightly right" appeared |
-| 3 | Both sides blocked | Observed | "Obstacle on both sides. Please stop." appeared |
-| 4 | Scene description | Observed in parts | VLM alone: 3 questions answered in 1.3 to 4.6 s, on a drawn illustration, not a real room. Full "Hey AGNI" run: tester reported it worked, no log kept. Offline flow: pass |
-| 5 | User speaks in Hindi | Partly observed | Hindi question recognised in 1.7 s (3.4 s clip) with one spelling slip. Hindi VLM answer in Devanagari. **Spoken Hindi is silent**: no Hindi voice installed |
-| 6 | HELP gesture | Observed | `HELP -> 'I need help'` spoken. All five gestures were recognised in the live test |
-| 7 | Vehicle horn | Observed | `vehicle_horn` events (confidence 0.63 to 0.92) with microphone enhancements off |
-| 8 | Sound from left | **Not run on real audio** | The laptop gives no usable direction (see below). Only simulated events tested: left event makes the left motor vibrate |
-| 9 | Sound from right | **Not run on real audio** | Same. Simulated right event makes the right motor vibrate |
-| 10 | Vibration event generated | Observed (simulated) | `VIBRATION:` lines for sirens and horns (3 pulses), doorbell (1 pulse), none for speech |
-| 11 | Multiple events together | Observed in parts | Wake word and sound listener ran together for 60 s (7 wake detections, 14 sound events, no errors). Offline: vibration immediate, obstacle spoken before gesture |
-| 12 | Camera fails | Offline only | Fake camera: user is told. Real unplugged-camera test not run |
+| 1 | Obstacle in centre | Observed | Live navigation test and full run: "Obstacle ahead. Move slightly ..." |
+| 2 | Alternative direction suggested | Observed | "Move slightly left" and "Move slightly right" both appeared |
+| 3 | Both sides blocked | Observed | "Obstacle on both sides. Please stop." (full run, 11:30:18) |
+| 4 | Scene description | Observed | Full run: "Hey AGNI", question "Am I in trouble?", answer in 4.7 s: it said it cannot judge trouble from a photo and described what was visible. Earlier VLM-only test: 1.3 to 4.6 s |
+| 5 | User speaks in Hindi | Partly observed | Hindi question recognised in 1.7 s (3.4 s clip) with one spelling slip. Hindi VLM answer in Devanagari. **Spoken Hindi is silent**: no Hindi voice installed. Not run through the full app |
+| 6 | HELP gesture | Observed | `HELP -> 'I need help'` spoken in the full run. YES, NO, HELLO and STOP also recognised |
+| 7 | Vehicle horn | Observed earlier | `vehicle_horn` events (confidence 0.63 to 0.92) in the sound and microphone-sharing tests. No horn in the full run |
+| 8 | Sound from left | **Not run on real audio** | The laptop gives no usable direction. Only simulated events: a left event vibrates the left motor |
+| 9 | Sound from right | **Not run on real audio** | Same. A right event vibrates the right motor |
+| 10 | Vibration event generated | Observed (simulated) | `VIBRATION:` lines in the full run: 3 pulses for alarms, 1 pulse for the doorbell |
+| 11 | Multiple events together | Observed | Full run: navigation, sounds, gestures, a spoken question and sign recordings in one session, no crash, clean shutdown. Offline: vibration immediate, obstacle spoken before gesture |
+| 12 | Camera fails | Observed | `CAMERA_INDEX = 5` (the laptop has 2 camera devices): "could not open the camera", `PROBLEM: The camera is not available...`, "Nothing could be started", clean stop. Whether the spoken message was heard was not recorded. A bug was found here: the closing stop signal skipped the last waiting message. Fixed with `drain()`, verified offline (I1) |
 | 13 | Microphone fails | Observed | `SOUND_DEVICE = 99`: "could not start the microphone..." and the program continued |
 | 14 | Internet fails | Offline only | Fake VLM failure: spoken "Please check the internet connection". Real test not run |
 
-## Measurements seen
+## Full run, 11:28 to 11:31 (`docs/full_run_log.txt`)
+
+All six parts started: camera, navigation, hey agni, sounds, gestures, signs.
+
+| Observed | Detail |
+|---|---|
+| Question flow | 1 wake word, 1 question, 1 answer in 4.7 s |
+| Gestures | YES, NO, HELP, HELLO, STOP each spoken once |
+| Signs | 3 recordings. 1 gave text ("How are you"). The other 2 printed no result: probably "not sure", but the code did not log it then. It prints the result now |
+| Navigation | Messages changed between left and right within 2 s (11:29:57 to 11:29:59), as predicted in `NOTES_FOR_STUDENTS.md` |
+| Shutdown | `AGNI stopped.` with no errors |
+
+## Bug found in the full run: AGNI heard its own beeps
+
+6 `alarm (high)` events and 1 `doorbell` event appeared during the question and sign recordings, each
+right after one of AGNI's own beeps (for example `wake word heard` then `alarm`). Each made the
+simulated motors vibrate. **Fix:** after a beep, `alarm` and `doorbell` events are ignored for 3 seconds
+(`BEEP_MUTE_TYPES`, `BEEP_MUTE_SECONDS` in `config.py`). Sirens and horns are not ignored. Verified
+offline (checks H1 to H4). **Verified on the laptop** in the second full run
+(`docs/full_run_log2.txt`): `SOUND ignored: doorbell right after AGNI's own beep`, and no false alarm
+vibrations during the question. Trade-off: a real alarm
+inside that 3 s window is missed once, and is detected again after Student 2's 5 s cooldown if it
+keeps sounding.
+Whether AGNI's spoken voice triggers the wake word or sound events was not seen in this log. Not measured.
+
+## Second full run, 11:37 (`docs/full_run_log2.txt`)
+
+One question: "I am feeling hungry. Can I eat food nearby?". The answer took 2.69 s: it said it cannot
+determine that from the photo, then described what was visible. Gestures STOP, YES and HELLO were
+spoken. No sign was recorded in this run. No false alarm vibration. The own-voice question (does AGNI's
+spoken voice trigger the wake word or sound events) was not seen in this log either.
+
+## Other measurements seen
 
 | Item | Observed |
 |---|---|
 | Navigation speed | 503 results in 40 s (about 12.6 per second) |
-| Navigation flicker | Message changed several times per second while the object moved. Smoothing added (0.7 s vote) |
 | Wake word, alone | 4 hits in the first 6 attempts, scores 0.72 to 0.91 (the final count was not recorded) |
-| Wake word and sound listener together, 60 s | no errors |
-| Sound events, mono | 2 sirens and 3 horns detected in one 40 s run (confidence 0.63 to 0.95) |
+| Wake word and sound listener together, 60 s | no errors, 7 wake detections and 14 sound events |
 | Speech recognition | 1.7 s for a 3.4 s Hindi clip |
-| Scene description | 1.29 to 4.58 s |
 
 ## Findings that matter
 
@@ -47,17 +78,16 @@ test environment. Re-run on the laptop and record the result here). **Not run** 
    need two real microphones, so they belong to the hardware phase.
 3. **Flickering navigation messages** and a left/right flip near the middle of the frame (see
    `NOTES_FOR_STUDENTS.md`).
-4. People are ignored as obstacles on purpose (`IGNORED_OBJECTS`).
+4. **AGNI's own beeps were detected as alarms** (above).
+5. People are ignored as obstacles on purpose (`IGNORED_OBJECTS`).
 
 ## Still to run (before calling software complete)
 
 | Test | How |
 |---|---|
-| 12 Camera fails | Start `python integration\main.py --modes visual`, then unplug a USB camera (or cover and block it). Expect a spoken message and no crash. A laptop's built-in camera cannot be unplugged: instead set `CAMERA_INDEX = 5` in `config.py`, run, and expect "The camera is not available". Change it back afterwards |
-| 14 Internet fails | Start the full app, turn Wi-Fi off, say "Hey UG-nee", ask a question. Expect "I could not get a description. Please check the internet connection" within about 30 s |
-| Full run with a log | `python integration\main.py \| Tee-Object -FilePath docs\full_run_log.txt`, then walk through scenarios 1 to 7 and 10 and save the log |
-| Self-hearing | While AGNI speaks, note whether the wake word or a sound event fires by itself |
-| Signs | Press `s`, sign one of the nine greetings. Note result and any version warning from scikit-learn |
+| 14 Internet fails | Start the full app, turn Wi-Fi off, say "Hey UG-nee", ask a question. Expect "I could not get a description. Please check the internet connection" within about 30 s. Turn Wi-Fi on and ask again |
+| Signs | Press `s` and sign one of the nine greetings, three times. Read the `SIGN: result:` lines to see what each recording returned |
+| Own voice | While AGNI speaks (for example a long answer), note whether the wake word or a sound event fires by itself |
 
 ## Commands
 

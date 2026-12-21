@@ -19,13 +19,31 @@ sys.path.insert(0, str(config.VLM_DIR))         # Student 2: wake word, speech, 
 WHISPER_LANGUAGE = {"en": "en", "hi": "hi", "hinglish": "hi"}
 
 
+_last_beep = -1e9       # when AGNI last played a beep (time.monotonic())
+
+
+def mark_beep():
+    global _last_beep
+    _last_beep = time.monotonic()
+
+
+def seconds_since_beep():
+    return time.monotonic() - _last_beep
+
+
 def beep(frequency=880, milliseconds=150):
-    """A short sound so the user knows the system is listening (Windows only)."""
+    """A short sound so the user knows the system is listening (Windows only).
+
+    The microphone hears it, so the time is remembered: the controller ignores
+    "alarm" and "doorbell" sound events for a moment afterwards.
+    """
+    mark_beep()
     try:
         import winsound
         winsound.Beep(frequency, milliseconds)
     except Exception:
         pass
+    mark_beep()
 
 
 class CameraReader:
@@ -396,6 +414,7 @@ class SignWorker:
                 self.gesture_worker.paused.clear()
             self._busy.clear()
 
+        print(f"SIGN: result: {output}")
         if not isinstance(output, dict) or "gesture_detected" not in output:
             self.on_problem("Sign recognition returned something unexpected.")
         elif output["gesture_detected"] and output.get("translated_text"):

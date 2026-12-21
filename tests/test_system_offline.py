@@ -113,6 +113,16 @@ worker, said, problems = assistant(recognizer=FakeRecognizer("   "))
 check("B9 empty transcript", said == ["I could not understand the question."], said)
 
 print("\n--- Function C: sign recording by keypress ---")
+import module_manager as _mm
+
+
+def slow_beep(*args, **kwargs):
+    """Real beeps block for 0.15 to 0.2 s on Windows. Copy that here."""
+    _mm.mark_beep()
+    time.sleep(0.2)
+
+
+_mm.beep = slow_beep
 paused_during = []
 
 
@@ -136,9 +146,18 @@ sign_parts = {"detector": None, "detect_hands": fake_detect, "model": "M",
 signer = SignWorker(FakeCamera(), outputs.append, said.append, print,
                     gesture_worker=gesture, ready_seconds=0.1, record_seconds=0.3,
                     parts=sign_parts)
+def wait_for(worker, seconds=6):
+    """Wait until a sign recording has finished (beeps can take a while on Windows)."""
+    end = time.monotonic() + seconds
+    time.sleep(0.2)
+    while worker._busy.is_set() and time.monotonic() < end:
+        time.sleep(0.05)
+    time.sleep(0.3)
+
+
 check("C1 a recording starts", signer.request())
 check("C2 a second request while recording is refused", not signer.request())
-time.sleep(1.0)
+wait_for(signer)
 check("C3 the sign text is passed on", len(outputs) == 1 and outputs[0]["translated_text"] == "Hello", outputs)
 check("C4 frames were recorded", outputs and outputs[0]["frames"] > 3)
 check("C5 gestures were paused during recording and resumed after",
@@ -150,7 +169,7 @@ sign_parts["predict_sign"] = lambda model, sequence: {
 signer = SignWorker(FakeCamera(), outputs.append, said.append, print,
                     ready_seconds=0.05, record_seconds=0.2, parts=sign_parts)
 signer.request()
-time.sleep(0.8)
+wait_for(signer)
 check("C6 an unrecognised sign says so", said == ["I am not sure what sign that was."] and not outputs, said)
 
 print("\n--- Function E / scenario 11: many events at once ---")
@@ -179,12 +198,61 @@ check("E2 order: started sentence, then obstacle, then gesture",
       spoken == ["Scene description that is long.", "Obstacle ahead. Move slightly left.",
                  "I need help"], spoken)
 
+print("\n--- Last messages are not lost when startup fails ---")
+heard = []
+
+
+class SlowSpeaker:
+    def speak(self, text, language="en", rate=0):
+        heard.append(text)
+        time.sleep(0.3)
+        return {"ok": True, "voice": "fake", "voice_found": True, "error": None}
+
+
+last = OutputManager(SlowSpeaker())
+last.say("The camera is not available.", config.PRIORITY_DESCRIPTION)
+time.sleep(0.05)
+last.say("AGNI could not start. Nothing is available.", config.PRIORITY_ROUTINE)
+finished = last.drain(timeout=5)
+last.stop()
+check("I1 drain() lets both messages be spoken before closing",
+      finished and len(heard) == 2, heard)
+
 print("\n--- Ignored objects (people are not obstacles) ---")
 from module_manager import drop_ignored
 seen = [{"name": "person", "bbox": [0, 0, 5, 5]}, {"name": "chair", "bbox": [1, 1, 6, 6]}]
 check("G1 a person is removed, a chair stays",
       [item["name"] for item in drop_ignored(seen)] == ["chair"])
 check("G2 an empty ignore list keeps everything", len(drop_ignored(seen, ())) == 2)
+
+print("\n--- AGNI's own beeps must not trigger alarms ---")
+import module_manager
+
+
+class QuietSpeaker:
+    def speak(self, text, language="en", rate=0):
+        return {"ok": True, "voice": "fake", "voice_found": True, "error": None}
+
+
+def sound_event(kind):
+    return {"sound_detected": True, "sound_type": kind, "direction": "unknown",
+            "confidence": 0.8, "priority": "high"}
+
+
+beep_test = controller_module.Controller(set(), "en", QuietSpeaker())
+history = beep_test.manager.vibrator.history
+module_manager._last_beep = -1e9        # forget the beeps of the sign tests above
+beep_test.on_sound(sound_event("alarm"))
+check("H1 an alarm with no beep before it vibrates", len(history) == 1)
+module_manager.mark_beep()
+beep_test.on_sound(sound_event("alarm"))
+check("H2 an alarm right after a beep is ignored", len(history) == 1)
+beep_test.on_sound(sound_event("vehicle_horn"))
+check("H3 a horn right after a beep still vibrates", len(history) == 2)
+module_manager._last_beep = time.monotonic() - 10
+beep_test.on_sound(sound_event("alarm"))
+check("H4 an alarm long after the beep vibrates again", len(history) == 3)
+beep_test.manager.stop()
 
 print("\n--- Controller: startup, missing parts, safe shutdown ---")
 
