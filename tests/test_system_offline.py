@@ -349,5 +349,80 @@ worker = AssistantWorker(FakeCamera(), lambda text: None, "en", lambda m: None,
 worker.handle_question()
 check("K5 assistant switches listening on, records, then off", calls == [True, "record", False], calls)
 
+print("\n--- Urgent alert cuts off a long description ---")
+import threading as _threading
+log = []
+
+
+class StoppableSpeaker:
+    def __init__(self):
+        self._stop = _threading.Event()
+
+    def stop(self):
+        self._stop.set()
+
+    def speak(self, text, language="en", rate=0):
+        self._stop.clear()
+        log.append("start " + text)
+        stopped = self._stop.wait(2.0 if len(text) > 40 else 0.1)   # long sentences take 2 s unless stopped
+        log.append(("stopped " if stopped else "done ") + text)
+        if stopped:
+            return {"ok": False, "voice": None, "voice_found": False, "error": "stopped", "stopped": True}
+        return {"ok": True, "voice": "fake", "voice_found": True, "error": None}
+
+
+manager = OutputManager(StoppableSpeaker())
+manager.say("A long scene description sentence that goes on and on.", config.PRIORITY_DESCRIPTION, topic="description")
+time.sleep(0.2)
+began = time.monotonic()
+manager.say("Obstacle ahead. Move slightly left.", config.PRIORITY_OBSTACLE, topic="navigation")
+manager.drain(5)
+took = time.monotonic() - began
+manager.stop()
+check("K6 obstacle alert interrupts a lower-priority sentence",
+      "stopped A long scene description sentence that goes on and on." in log and "done Obstacle ahead. Move slightly left." in log, log)
+check("K7 the alert is spoken quickly, not after the long sentence", took < 1.5, round(took, 2))
+
+log.clear()
+manager = OutputManager(StoppableSpeaker())
+manager.say("Obstacle ahead. Move slightly right.", config.PRIORITY_OBSTACLE, topic="navigation")
+time.sleep(0.2)
+manager.say("Hello", config.PRIORITY_GESTURE, topic="gesture")
+manager.say("Obstacle ahead. Stop.", config.PRIORITY_OBSTACLE, topic="navigation")
+manager.drain(8)
+manager.stop()
+check("K8 an obstacle alert is never cut off by a gesture or another alert",
+      "done Obstacle ahead. Move slightly right." in log or "stopped Obstacle ahead. Move slightly right." not in log, log)
+
+print("\n--- Student 2 stop() patch: SpeechOutput.stop ends speech early ---")
+import subprocess as _sp
+for _folder in (ROOT / "audio_vlm" / "vlm", ROOT / "student2_patch"):
+    _file = _folder / "text_to_speech.py"
+    if _file.exists() and "def stop" in _file.read_text(encoding="utf-8"):
+        sys.path.insert(0, str(_folder))
+        break
+import text_to_speech as _tts
+_old_platform = sys.platform
+
+_real_popen = _sp.Popen
+sys.platform = "win32"
+
+
+def _fake_popen(args, **kwargs):
+    return _real_popen([sys.executable, "-c", "import time; time.sleep(5)"], stdout=_sp.PIPE, stderr=_sp.PIPE, text=True)
+
+
+_sp.Popen = _fake_popen
+speech = _tts.SpeechOutput()
+_threading.Timer(0.3, speech.stop).start()
+began = time.monotonic()
+result = speech.speak("A very long sentence", "en")
+took = time.monotonic() - began
+_sp.Popen = _real_popen
+sys.platform = _old_platform
+check("K9 stop() ends speak() early with stopped=True",
+      took < 2 and result.get("stopped") is True and result["ok"] is False, (round(took, 2), result))
+check("K10 stop() with nothing speaking is harmless", _tts.SpeechOutput().stop() is None)
+
 print(f"\n{sum(results)} of {len(results)} checks passed.")
 sys.exit(0 if all(results) else 1)

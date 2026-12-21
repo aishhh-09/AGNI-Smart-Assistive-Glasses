@@ -78,3 +78,4 @@ if __name__ == "__main__":
 # voice is not recorded as part of the question. Obstacle alerts are never held back.
 QUIET_PRIORITIES = (PRIORITY_GESTURE, PRIORITY_ROUTINE)
 WAIT_SILENCE_SECONDS = 4       # how long to wait for a sentence to finish before listening
+INTERRUPT_PRIORITY = PRIORITY_OBSTACLE   # an obstacle alert may cut off a lower-priority sentence

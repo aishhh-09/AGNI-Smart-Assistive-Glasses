@@ -31,16 +31,41 @@ $s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name + " | " + $_.VoiceI
 """
 
 
-def _run_ps(script, env_extra=None, timeout=60):
+def _run_ps(script, env_extra=None, timeout=60, on_start=None):
     env = dict(os.environ)
     env.update(env_extra or {})
-    return subprocess.run(
+    proc = subprocess.Popen(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
-        env=env, capture_output=True, text=True, encoding="utf-8",
-        errors="replace", timeout=timeout)
+        env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace")
+    if on_start:
+        on_start(proc)          # lets SpeechOutput.stop() reach the running process
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        raise
+    return subprocess.CompletedProcess(proc.args, proc.returncode, stdout, stderr)
 
 
 class SpeechOutput:
+    def __init__(self):
+        self._proc = None       # the PowerShell process that is speaking right now
+        self._stopped = False
+
+    def stop(self):
+        """Cuts off the sentence being spoken right now. Safe to call from another
+        thread, and safe if nothing is being spoken. speak() then returns quickly
+        with {"ok": False, "stopped": True, "error": "stopped"}."""
+        self._stopped = True
+        proc = self._proc
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
     def list_voices(self):
         """Returns the installed voices as text lines."""
         if sys.platform != "win32":
@@ -53,10 +78,12 @@ class SpeechOutput:
         Speaks `text` and waits until it finishes.
         language: "en", "hi" or "hinglish". rate: -10 (slow) .. 10 (fast).
         Returns {"ok", "voice", "voice_found", "error"}. Never raises.
+        stop() from another thread ends it early ("stopped": True in the result).
         If no voice exists for the language, the default voice is used and
         voice_found is False (Hindi text then will NOT be read correctly).
         """
         out = {"ok": False, "voice": None, "voice_found": False, "error": None}
+        self._stopped = False
         text = (text or "").strip()
         if not text:
             out["error"] = "No text to speak."
@@ -69,7 +96,11 @@ class SpeechOutput:
                 "AGNI_TTS_TEXT": text,
                 "AGNI_TTS_LANG": _LANG_TO_CULTURE.get(language, "en"),
                 "AGNI_TTS_RATE": str(int(max(-10, min(10, rate)))),
-            })
+            }, on_start=lambda p: setattr(self, "_proc", p))
+            if self._stopped:
+                out["error"] = "stopped"
+                out["stopped"] = True
+                return out
             for line in r.stdout.splitlines():
                 if line.startswith("VOICE:"):
                     name = line[6:].strip()

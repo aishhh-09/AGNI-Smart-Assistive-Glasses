@@ -122,3 +122,8 @@ Fix (integration only, no student module changed): while a question is being rec
 Not concluded: the two `dog_bark` vibrations in that run happened while AGNI was saying "Hello" and while the user was talking, so they cannot be blamed on AGNI's voice or on the user. To be measured with a repeat run, noting what was happening at each sound line.
 
 Wake word: 2 wake-word detections, both followed by a question, no extra detections.
+
+## Urgent alerts interrupt long speech (K6-K10)
+
+Problem: an obstacle warning had to wait until a long scene description finished (10-15 s).
+Fix: Student 2 added `SpeechOutput.stop()` (the only change to their code, in `audio_vlm/vlm/text_to_speech.py`, with the student's permission). The OutputManager calls it when an obstacle alert arrives while a lower-priority sentence is being spoken. An obstacle alert is never cut off by a gesture or another alert. Offline checks K6-K10 cover this with a fake speaker and a fake process. The real Windows behaviour (speech actually stops) must be confirmed on the laptop.

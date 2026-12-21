@@ -45,6 +45,8 @@ class OutputManager:
         self._latest = {}       # topic -> number of the newest message on it
         self._last_said = {}    # text -> when it last started being spoken
         self._speaking = False
+        self._speaking_priority = None
+        self._interrupted = False
         self._quiet = False     # True while AGNI is listening to a question
         self._lock = threading.Lock()
         self._worker = threading.Thread(target=self._speak_loop, daemon=True)
@@ -78,11 +80,28 @@ class OutputManager:
                 self._latest[topic] = number
             self._pending[number] = (topic, text, priority)
         self._queue.put((priority, number, text, language or self.language))
+        self._interrupt_if_urgent(priority)
         return True
+
+    def _interrupt_if_urgent(self, priority):
+        """An urgent alert cuts off a less important sentence that is being spoken.
+        Needs the speaker to have stop() (Student 2's SpeechOutput.stop)."""
+        stop = getattr(self.speaker, "stop", None)
+        if stop is None or priority != config.INTERRUPT_PRIORITY:
+            return
+        with self._lock:
+            if not self._speaking or self._speaking_priority is None \
+                    or self._speaking_priority <= priority:
+                return
+            self._interrupted = True
+        try:
+            stop()
+        except Exception as error:
+            print(f"OUTPUT ERROR: could not interrupt speech ({error}). Carrying on.")
 
     def _speak_loop(self):
         while True:
-            _, number, text, language = self._queue.get()
+            priority, number, text, language = self._queue.get()
             if text is None:        # the stop signal
                 break
             with self._lock:
@@ -90,6 +109,8 @@ class OutputManager:
                     continue        # replaced by a newer message: out of date
                 self._last_said[text] = time.monotonic()
                 self._speaking = True
+                self._speaking_priority = priority
+                self._interrupted = False
             try:
                 result = self.speaker.speak(text, language=language)
             except Exception as error:
@@ -98,6 +119,10 @@ class OutputManager:
             finally:
                 with self._lock:
                     self._speaking = False
+                    self._speaking_priority = None
+            if self._interrupted:
+                self._interrupted = False
+                continue            # cut off on purpose by an urgent alert
             if not isinstance(result, dict) or not result.get("ok"):
                 reason = result.get("error") if isinstance(result, dict) else "invalid result"
                 print(f"OUTPUT WARNING: could not speak '{text}': {reason}")
