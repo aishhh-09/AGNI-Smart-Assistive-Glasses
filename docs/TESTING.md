@@ -6,8 +6,10 @@ measured.** Numbers below are what was observed, not performance claims.
 Status words: **Observed** = seen on the laptop with the real parts. **Offline only** = tested
 with fake camera, microphone or models (`tests/test_system_offline.py`, 27 checks). On the laptop the
 first version scored 25 of 26: check C6 failed because the test waited too briefly for Windows
-beeps to finish (a test timing error, not a code error). The test was fixed, and 27 of 27 passed in a
-Linux test environment. Re-run on the laptop and record the result here. **Not run** = still to do.
+beeps to finish (a test timing error, not a code error). The test was fixed, and **27 of 27 passed on
+the laptop** (21 Dec, 12:34). In that run the controller test also started all six real parts
+(camera, navigation, hey agni, sounds, gestures, signs) and shut down cleanly.
+**Not run** = still to do.
 
 ## The 14 required scenarios
 

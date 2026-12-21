@@ -24,9 +24,13 @@ The exact versions that worked are saved in `integration/requirements-lock.txt`
 | scipy | 1.17.1 | Student 2 |
 | onnxruntime | 1.32.0 | Student 2 |
 | huggingface_hub | 2.8.0 | Student 2 |
-| openwakeword | installed (version not recorded) | Student 2 |
+| openwakeword | 0.6.0 | Student 2 |
 | faster-whisper | 1.2.1 | Student 2 |
-| google-genai | 3.12.0 as reported by the import check | Student 2 |
+| google-genai | 3.12.0 | Student 2 |
+| torch, torchvision | 2.16.0, 0.29.2 | not in either requirements file. Installed along with the listed libraries (probably through ultralytics, not checked). Large download |
+
+The lock file has 76 lines, because it also holds every indirect dependency (for example matplotlib,
+tokenizers, av, ctranslate2). It has no local file paths.
 
 ## Findings
 
