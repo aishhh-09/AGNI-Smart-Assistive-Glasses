@@ -97,6 +97,7 @@ class Controller:
             self.manager.say(message, config.PRIORITY_OBSTACLE,
                              repeat_seconds=config.NAVIGATION_REPEAT_SECONDS,
                              topic="navigation")
+            self.manager.vibrate_for_navigation(self.smoother.directions.get(message))
 
     def on_sound(self, event):
         if (isinstance(event, dict)

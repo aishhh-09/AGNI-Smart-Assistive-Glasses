@@ -140,3 +140,15 @@ Setup: ESP32 DevKit on COM5 over USB, Arduino core esp32 2.0.17 (core 4.0.0 fail
 | Both motors starting together without the ESP32 resetting | Not reported yet |
 
 Not yet done: AGNI live run with `--vibration-port COM5`, worn on the frame, camera on the frame, stereo sound direction, full scenario run.
+
+### AGNI main run with real motors (hearing mode, `--vibration-port COM5`, 2026-12-21 22:48)
+
+Log: `docs/full_run_log7.txt`. A siren was detected three times (high priority, direction unknown); each sent the both-motors pattern [200, 100, 200, 100, 200] ms. The tester felt both motors buzz. The laptop microphone has no left/right information, so both motors are the expected result. Not yet tested: unplugging the USB cable while AGNI runs.
+
+Pattern change (2026-12-21): sirens, horns and other high-priority sounds now buzz as short, short, long: [200, 100, 200, 100, 600] ms (requested by the tester). The run above used the earlier [200, 100, 200, 100, 200] pattern. To be felt again on the motors.
+
+## Navigation vibration (added 2026-12-21)
+
+The motor on the side to move toward buzzes: "Move slightly left" -> left motor, "Move slightly right" -> right motor, "stop" messages -> both. Side = two quick pulses [100, 80, 100] ms, stop = one long buzz [700] ms, so it feels different from the siren pattern (short, short, long). The same direction repeats at most every 2 s; a changed direction buzzes at once; a running siren pattern is not cut off. Switch off with `VIBRATE_NAVIGATION = False` in `config.py`. People are still ignored as obstacles.
+
+Offline checks M1-M7 pass (52 of 52). Live check on the motors and in a room: to be done. Watch for rapid left/right alternation when an obstacle sits near the centre of the view (Student 1's left/right rule, see NOTES_FOR_STUDENTS.md).

@@ -14,8 +14,9 @@ import config
 
 # On/off times in milliseconds, starting with "on". Starting guesses: tune
 # them on the real motors later.
+# "high" (sirens, horns, emergency sounds) = buzz, buzz, long buzz.
 VIBRATION_PATTERNS_MS = {
-    "high": [200, 100, 200, 100, 200],
+    "high": [200, 100, 200, 100, 600],
     "medium": [400],
     "low": [100],
 }
@@ -47,6 +48,8 @@ class OutputManager:
         self._speaking = False
         self._speaking_priority = None
         self._interrupted = False
+        self._sound_busy_until = 0.0    # a high-priority sound vibration is running
+        self._last_navigation_buzz = (None, -1e9)   # (direction, time)
         self._quiet = False     # True while AGNI is listening to a question
         self._lock = threading.Lock()
         self._worker = threading.Thread(target=self._speak_loop, daemon=True)
@@ -153,6 +156,37 @@ class OutputManager:
             "pattern_ms": VIBRATION_PATTERNS_MS[priority],
             "reason": f"{event.get('sound_type')} ({priority}) from {direction}",
         }
+        try:
+            self.vibrator.send(command)
+        except Exception as error:
+            print(f"OUTPUT ERROR: vibration failed ({error}). Carrying on.")
+        if priority == "high":
+            self._sound_busy_until = time.monotonic() + sum(command["pattern_ms"]) / 1000
+        return command
+
+    def vibrate_for_navigation(self, direction, now=None):
+        """Buzz the motor on the side to move toward ("left" or "right"), or both
+        for "stop". Returns the command, or None if nothing was sent.
+
+        Skipped when navigation vibration is off, the direction is unknown, the
+        same direction buzzed less than NAVIGATION_VIBRATION_REPEAT_SECONDS ago,
+        or a high-priority sound pattern (siren, horn) is still running."""
+        if not config.VIBRATE_NAVIGATION or direction not in ("left", "right", "stop"):
+            return None
+        now = time.monotonic() if now is None else now
+        if now < self._sound_busy_until:
+            return None
+        last_direction, last_time = self._last_navigation_buzz
+        if direction == last_direction and now - last_time < config.NAVIGATION_VIBRATION_REPEAT_SECONDS:
+            return None
+        patterns = config.NAVIGATION_VIBRATION_PATTERNS_MS
+        command = {
+            "left": direction in ("left", "stop"),
+            "right": direction in ("right", "stop"),
+            "pattern_ms": patterns["stop"] if direction == "stop" else patterns["side"],
+            "reason": f"navigation: {direction}",
+        }
+        self._last_navigation_buzz = (direction, now)
         try:
             self.vibrator.send(command)
         except Exception as error:

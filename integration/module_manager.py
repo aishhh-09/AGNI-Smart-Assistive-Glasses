@@ -218,10 +218,13 @@ class NavigationSmoother:
         self.window_seconds = window_seconds
         self.min_share = min_share
         self._recent = deque()      # (time, message or None), oldest first
+        self.directions = {}        # message -> "left", "right" or "stop"
 
     def update(self, output, now=None):
         now = time.monotonic() if now is None else now
         message = output["message"] if output["obstacle_detected"] else None
+        if message is not None:
+            self.directions[message] = output.get("recommended_direction")
         self._recent.append((now, message))
         while self._recent and now - self._recent[0][0] > self.window_seconds:
             self._recent.popleft()

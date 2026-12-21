@@ -84,3 +84,13 @@ INTERRUPT_PRIORITY = PRIORITY_OBSTACLE   # an obstacle alert may cut off a lower
 # Set it to the ESP32's port, for example "COM5", or use  --vibration-port COM5
 VIBRATION_PORT = None
 VIBRATION_BAUD = 115200
+
+# Navigation vibration: the motor on the side you should move toward buzzes.
+# "left" -> left motor, "right" -> right motor, "stop" -> both motors.
+# The pattern differs from the sound patterns so the wearer can tell them apart.
+VIBRATE_NAVIGATION = True
+NAVIGATION_VIBRATION_PATTERNS_MS = {
+    "side": [100, 80, 100],     # two quick pulses
+    "stop": [700],              # one long buzz
+}
+NAVIGATION_VIBRATION_REPEAT_SECONDS = 2.0   # same direction at most this often

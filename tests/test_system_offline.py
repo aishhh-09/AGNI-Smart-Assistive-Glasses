@@ -497,7 +497,7 @@ real_manager.vibrate_for_sound({"sound_detected": True, "sound_type": "vehicle_h
                                 "direction": "left", "confidence": 0.9, "priority": "high"})
 real_manager.stop()
 check("L5 a horn on the left sends the left motor only through the output manager",
-      port.written[-1] == b"V 1 0 200 100 200 100 200\n", port.written)
+      port.written[-1] == b"V 1 0 200 100 200 100 600\n", port.written)
 
 port = FakePort()
 vibrator = SerialVibrator("COM5", serial_module=FakeSerialModule(port), settle_seconds=0)
@@ -505,6 +505,57 @@ vibrator.close()
 check("L6 closing switches the motors off", port.written[-1] == b"STOP\n" and port.closed)
 check("L7 no port means no hardware, vibration is only printed",
       controller_module.make_vibrator(None) is None)
+
+print("\n--- Navigation vibration ---")
+
+
+class RecordingVibrator:
+    def __init__(self):
+        self.history = []
+
+    def send(self, command):
+        self.history.append(command)
+
+
+vib = RecordingVibrator()
+nav = OutputManager(OwnVoiceSpeaker(), vibrator=vib)
+left = nav.vibrate_for_navigation("left", now=100.0)
+right = nav.vibrate_for_navigation("right", now=100.5)
+stop = nav.vibrate_for_navigation("stop", now=101.0)
+check("M1 left -> left motor only, right -> right only, stop -> both",
+      left["left"] and not left["right"] and right["right"] and not right["left"]
+      and stop["left"] and stop["right"])
+check("M2 side = two quick pulses, stop = one long buzz",
+      left["pattern_ms"] == [100, 80, 100] and stop["pattern_ms"] == [700], (left, stop))
+check("M3 unknown or missing direction sends nothing",
+      nav.vibrate_for_navigation(None, now=200.0) is None
+      and nav.vibrate_for_navigation("up", now=200.0) is None)
+again = nav.vibrate_for_navigation("stop", now=101.5)
+later = nav.vibrate_for_navigation("stop", now=103.5)
+check("M4 the same direction is not repeated within 2 s, but is after", again is None and later is not None)
+check("M5 a changed direction buzzes straight away",
+      nav.vibrate_for_navigation("left", now=103.6) is not None)
+
+vib = RecordingVibrator()
+nav = OutputManager(OwnVoiceSpeaker(), vibrator=vib)
+nav.vibrate_for_sound({"sound_detected": True, "sound_type": "siren", "direction": "unknown",
+                       "confidence": 0.9, "priority": "high"})
+blocked = nav.vibrate_for_navigation("left")
+time.sleep(1.5)
+free = nav.vibrate_for_navigation("left")
+check("M6 a siren pattern is not cut off by a navigation buzz, and navigation resumes after it",
+      blocked is None and free is not None, (blocked, free))
+nav.stop()
+
+vib = RecordingVibrator()
+nav_controller = controller_module.Controller(set(), "en", QuietSpeaker(), vibrator=vib)
+nav_controller.on_navigation({"obstacle_detected": True, "recommended_direction": "right",
+                              "message": "Obstacle ahead. Move slightly right."})
+nav_controller.on_navigation({"obstacle_detected": False, "recommended_direction": "none",
+                              "message": "No obstacle detected in the camera view."})
+nav_controller.stop()
+check("M7 the controller buzzes the right motor for 'Move slightly right'",
+      len(vib.history) == 1 and vib.history[0]["right"] and not vib.history[0]["left"], vib.history)
 
 print(f"\n{sum(results)} of {len(results)} checks passed.")
 sys.exit(0 if all(results) else 1)
