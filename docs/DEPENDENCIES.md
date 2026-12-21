@@ -48,3 +48,9 @@ tokenizers, av, ctranslate2). It has no local file paths.
 
 The Gemini API key is read from the `GEMINI_API_KEY` environment variable only.
 It must never be written in source files, committed to GitHub, or pasted in chat.
+
+
+## Hardware (optional)
+
+- `pyserial==3.5` (installed in the venv, needed only with the ESP32 vibration unit). Listed in `integration/requirements-hardware.txt`.
+- Arduino IDE 2.3.11 with the "esp32 by Espressif Systems" board package **2.0.17**. Version 4.0.0 fails to link when the Windows user folder name contains a space.

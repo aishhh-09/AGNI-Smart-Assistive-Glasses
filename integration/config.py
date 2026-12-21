@@ -79,3 +79,8 @@ if __name__ == "__main__":
 QUIET_PRIORITIES = (PRIORITY_GESTURE, PRIORITY_ROUTINE)
 WAIT_SILENCE_SECONDS = 4       # how long to wait for a sentence to finish before listening
 INTERRUPT_PRIORITY = PRIORITY_OBSTACLE   # an obstacle alert may cut off a lower-priority sentence
+
+# Vibration hardware (stage 1). None = no hardware, vibration is only printed.
+# Set it to the ESP32's port, for example "COM5", or use  --vibration-port COM5
+VIBRATION_PORT = None
+VIBRATION_BAUD = 115200

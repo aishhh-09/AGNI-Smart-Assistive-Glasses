@@ -127,3 +127,16 @@ Wake word: 2 wake-word detections, both followed by a question, no extra detecti
 
 Problem: an obstacle warning had to wait until a long scene description finished (10-15 s).
 Fix: Student 2 added `SpeechOutput.stop()` (the only change to their code, in `audio_vlm/vlm/text_to_speech.py`, with the student's permission). The OutputManager calls it when an obstacle alert arrives while a lower-priority sentence is being spoken. An obstacle alert is never cut off by a gesture or another alert. Offline checks K6-K10 cover this with a fake speaker and a fake process. The real Windows behaviour (speech actually stops) must be confirmed on the laptop.
+
+## Hardware stage 1: vibration motors (2026-12-21)
+
+Setup: ESP32 DevKit on COM5 over USB, Arduino core esp32 2.0.17 (core 4.0.0 failed to link because the Windows user folder name has a space), BC547 on the left motor and 2N3904 on the right motor, 1 k resistors, 1N4007 diodes, motors on the 3V3 pin.
+
+| Check | Result |
+| --- | --- |
+| Serial Monitor: PING / `V 1 0 400` / HELLO | PONG / OK / ERR |
+| `tests\check_vibration_hardware.py COM5`, 20 random left/right/both buzzes | 20 of 20 correct (reported by the tester, who felt each buzz) |
+| Delay from the printed `VIBRATION:` line to the buzz | Not measured yet |
+| Both motors starting together without the ESP32 resetting | Not reported yet |
+
+Not yet done: AGNI live run with `--vibration-port COM5`, worn on the frame, camera on the frame, stereo sound direction, full scenario run.

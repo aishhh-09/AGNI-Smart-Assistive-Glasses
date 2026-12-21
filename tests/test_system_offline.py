@@ -424,5 +424,87 @@ check("K9 stop() ends speak() early with stopped=True",
       took < 2 and result.get("stopped") is True and result["ok"] is False, (round(took, 2), result))
 check("K10 stop() with nothing speaking is harmless", _tts.SpeechOutput().stop() is None)
 
+print("\n--- Stage 1: vibration hardware over USB (fake cable) ---")
+from vibration_serial import SerialVibrator
+
+
+class FakePort:
+    def __init__(self, answers=True, fail_write=False):
+        self.written = []
+        self.answers = answers
+        self.fail_write = fail_write
+        self.closed = False
+        self._pending = []
+
+    def write(self, data):
+        if self.fail_write:
+            raise OSError("cable unplugged")
+        self.written.append(data)
+        if data == b"PING\n" and self.answers:
+            self._pending.append(b"PONG\n")
+
+    def readline(self):
+        return self._pending.pop(0) if self._pending else b""
+
+    def reset_input_buffer(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+class FakeSerialModule:
+    def __init__(self, port):
+        self.port = port
+
+    def Serial(self, *args, **kwargs):
+        return self.port
+
+
+left_horn = {"left": True, "right": False, "pattern_ms": [400], "reason": "test"}
+check("L1 command line format",
+      SerialVibrator.make_line(left_horn) == "V 1 0 400\n"
+      and SerialVibrator.make_line({"left": True, "right": True,
+                                    "pattern_ms": [200, 100, 200, 100, 200], "reason": "x"})
+      == "V 1 1 200 100 200 100 200\n")
+
+port = FakePort()
+vibrator = SerialVibrator("COM5", serial_module=FakeSerialModule(port), settle_seconds=0)
+vibrator.send(left_horn)
+check("L2 the cable is checked with PING, then the command is sent",
+      port.written[0] == b"PING\n" and port.written[-1] == b"V 1 0 400\n", port.written)
+
+try:
+    SerialVibrator("COM5", serial_module=FakeSerialModule(FakePort(answers=False)),
+                   settle_seconds=0, check_seconds=0.3)
+    silent_ok = False
+except RuntimeError:
+    silent_ok = True
+check("L3 no answer from the ESP32 is reported, not ignored", silent_ok)
+
+broken_port = FakePort()
+broken = SerialVibrator("COM5", serial_module=FakeSerialModule(broken_port), settle_seconds=0)
+broken_port.fail_write = True
+broken.send(left_horn)
+broken.send(left_horn)
+check("L4 an unplugged cable never crashes AGNI", broken.broken)
+
+port = FakePort()
+real_manager = OutputManager(OwnVoiceSpeaker(),
+                             vibrator=SerialVibrator("COM5", serial_module=FakeSerialModule(port),
+                                                     settle_seconds=0))
+real_manager.vibrate_for_sound({"sound_detected": True, "sound_type": "vehicle_horn",
+                                "direction": "left", "confidence": 0.9, "priority": "high"})
+real_manager.stop()
+check("L5 a horn on the left sends the left motor only through the output manager",
+      port.written[-1] == b"V 1 0 200 100 200 100 200\n", port.written)
+
+port = FakePort()
+vibrator = SerialVibrator("COM5", serial_module=FakeSerialModule(port), settle_seconds=0)
+vibrator.close()
+check("L6 closing switches the motors off", port.written[-1] == b"STOP\n" and port.closed)
+check("L7 no port means no hardware, vibration is only printed",
+      controller_module.make_vibrator(None) is None)
+
 print(f"\n{sum(results)} of {len(results)} checks passed.")
 sys.exit(0 if all(results) else 1)

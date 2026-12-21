@@ -38,6 +38,21 @@ def make_speaker():
         return ConsoleSpeaker()
 
 
+def make_vibrator(port):
+    """The ESP32 motors on this port, or None (vibration is then only printed)."""
+    if not port:
+        return None
+    try:
+        from vibration_serial import SerialVibrator
+        vibrator = SerialVibrator(port, config.VIBRATION_BAUD)
+        print(f"VIBRATION: motors connected on {port}.")
+        return vibrator
+    except Exception as error:
+        print(f"VIBRATION: could not use the ESP32 on {port} ({error}). "
+              "Vibration will only be printed.")
+        return None
+
+
 def make_key_reader():
     """Returns a function giving the key pressed (lower case) or None."""
     try:
@@ -54,10 +69,11 @@ def make_key_reader():
 
 
 class Controller:
-    def __init__(self, modes, language, speaker=None):
+    def __init__(self, modes, language, speaker=None, vibrator=None):
         self.modes = set(modes)
         self.language = language
-        self.manager = OutputManager(speaker or make_speaker(), language=language)
+        self.manager = OutputManager(speaker or make_speaker(), vibrator=vibrator,
+                                     language=language)
         self.smoother = NavigationSmoother()
         self.camera = None
         self.sign = None
@@ -187,6 +203,9 @@ class Controller:
             self.manager.stop()
         except Exception as error:
             print(f"SHUTDOWN: the output manager did not stop cleanly: {error}")
+        close = getattr(self.manager.vibrator, "close", None)
+        if close is not None:
+            close()         # switches the motors off
         print("AGNI stopped.")
 
     def run(self):
@@ -225,6 +244,8 @@ def main():
                                         "(default: the MODE_ settings in config.py)")
     parser.add_argument("--language", choices=["en", "hi", "hinglish"],
                         default=config.LANGUAGE)
+    parser.add_argument("--vibration-port", default=config.VIBRATION_PORT,
+                        help="the ESP32's port, for example COM5 (default: none)")
     arguments = parser.parse_args()
 
     modes = chosen_modes(arguments.modes)
@@ -233,7 +254,8 @@ def main():
     print(f"AGNI starting. Modes: {', '.join(sorted(modes))}. "
           f"Language: {arguments.language}.")
 
-    controller = Controller(modes, arguments.language)
+    controller = Controller(modes, arguments.language,
+                            vibrator=make_vibrator(arguments.vibration_port))
     try:
         if controller.start():
             controller.run()

@@ -1,0 +1,3 @@
+# Only needed when the ESP32 vibration unit is plugged in (see docs/HARDWARE_STAGE1.md).
+# Kept apart from the students' requirements so their files stay unchanged.
+pyserial==3.5
