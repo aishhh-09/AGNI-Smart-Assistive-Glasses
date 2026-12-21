@@ -28,7 +28,7 @@ the laptop** (21 Dec, 12:34). In that run the controller test also started all s
 | 11 | Multiple events together | Observed | Full run: navigation, sounds, gestures, a spoken question and sign recordings in one session, no crash, clean shutdown. Offline: vibration immediate, obstacle spoken before gesture |
 | 12 | Camera fails | Observed | `CAMERA_INDEX = 5` (the laptop has 2 camera devices): "could not open the camera", `PROBLEM: The camera is not available...`, "Nothing could be started", clean stop. Whether the spoken message was heard was not recorded. A bug was found here: the closing stop signal skipped the last waiting message. Fixed with `drain()`, verified offline (I1) |
 | 13 | Microphone fails | Observed | `SOUND_DEVICE = 99`: "could not start the microphone..." and the program continued |
-| 14 | Internet fails | Offline only | Fake VLM failure: spoken "Please check the internet connection". Real test not run |
+| 14 | Internet fails | Partly observed | Real test, Wi-Fi off: no answer was given. Wi-Fi back on: it answered again. **Whether the spoken error message was heard is not recorded yet.** Offline with a fake VLM failure: spoken "Please check the internet connection" |
 
 ## Full run, 11:28 to 11:31 (`docs/full_run_log.txt`)
 
@@ -62,6 +62,17 @@ determine that from the photo, then described what was visible. Gestures STOP, Y
 spoken. No sign was recorded in this run. No false alarm vibration. The own-voice question (does AGNI's
 spoken voice trigger the wake word or sound events) was not seen in this log either.
 
+## Sign recognition, keypress (21 Dec, 12:4x, Student 3 as signer)
+
+| Signed | AGNI returned | Confidence |
+|---|---|---|
+| Good afternoon | Good afternoon | 0.41 |
+| How are you | How are you | 0.54 |
+
+Two samples. This is **not an accuracy figure**. The confidence values are the model's vote share and
+are low. Student 1 measured about 89% in cross-validation on the dataset (her README, with the caution
+that signers may repeat between training and testing).
+
 ## Other measurements seen
 
 | Item | Observed |
@@ -88,7 +99,7 @@ spoken voice trigger the wake word or sound events) was not seen in this log eit
 | Test | How |
 |---|---|
 | 14 Internet fails | Start the full app, turn Wi-Fi off, say "Hey UG-nee", ask a question. Expect "I could not get a description. Please check the internet connection" within about 30 s. Turn Wi-Fi on and ask again |
-| Signs | Press `s` and sign one of the nine greetings, three times. Read the `SIGN: result:` lines to see what each recording returned |
+| More signs (optional) | A few more recordings of different greetings, each noted as "signed X, got Y" |
 | Own voice | While AGNI speaks (for example a long answer), note whether the wake word or a sound event fires by itself |
 
 ## Commands

@@ -564,7 +564,10 @@ class AssistantWorker:
                 time.sleep(2)
                 continue
             if heard and not self._stop.is_set():
-                self.handle_question()
+                try:
+                    self.handle_question()
+                except Exception as error:      # never let one question end "Hey AGNI"
+                    self.on_problem(f"Something went wrong answering your question: {error}")
 
     def handle_question(self):
         """Everything after the wake word. Safe to call directly in tests."""

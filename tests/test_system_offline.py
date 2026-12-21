@@ -112,6 +112,36 @@ check("B8 nobody spoke", said == ["I did not hear a question."], said)
 worker, said, problems = assistant(recognizer=FakeRecognizer("   "))
 check("B9 empty transcript", said == ["I could not understand the question."], said)
 
+print("\n--- An unexpected error must not end Hey AGNI ---")
+
+
+class WakeTwice:
+    """Hears the wake word on the first two calls, then nothing."""
+    def __init__(self):
+        self.calls = 0
+
+    def wait_for_wake_word(self, timeout=None):
+        self.calls += 1
+        time.sleep(0.05)
+        return {"wake_word": "hey_agni", "score": 0.9} if self.calls <= 2 else None
+
+
+class ExplodingVLM:
+    def describe_scene(self, image, question, language="en"):
+        raise RuntimeError("unexpected failure inside the VLM")
+
+
+crash_problems = []
+crash_parts = {"detector": WakeTwice(), "recognizer": FakeRecognizer(),
+               "vlm": ExplodingVLM(), "record_question": lambda: "AUDIO"}
+crash_worker = AssistantWorker(FakeCamera(), lambda text: None, "en",
+                               crash_problems.append, parts=crash_parts)
+crash_worker.start()
+time.sleep(2.5)
+crash_worker.stop()
+check("J1 an error is reported and the next question is still handled",
+      len(crash_problems) == 2, crash_problems)
+
 print("\n--- Function C: sign recording by keypress ---")
 import module_manager as _mm
 
